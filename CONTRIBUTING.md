@@ -45,7 +45,8 @@ Issues are assigned automatically by a bot. You do not need to wait for a mainta
 
 Comment `/claim` on an issue labelled `available`. The bot assigns you, changes the label to `claimed`, and replies to confirm. Start work once you see that reply.
 
-- Your comment must start with `/claim`. "Please /claim this for me" will not work.
+- Your comment must start with `/claim`. "Please /claim this for me" will not work. `/assign` does the same thing.
+- Do not delete your comment. GitHub cannot assign you without it.
 - Only open issues labelled `available` can be claimed.
 - If two people claim at the same moment, the first one assigned keeps the issue.
 - If the bot cannot assign you, it replies with the reason.
