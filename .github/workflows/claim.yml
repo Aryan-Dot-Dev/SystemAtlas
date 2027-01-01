@@ -28,10 +28,12 @@ jobs:
             const api = github.rest.issues;
 
             // The comment must start with the command. Capital letters and extra words are fine.
-            const command = comment.body
+            const COMMANDS = { '/claim': 'claim', '/assign': 'claim', '/unclaim': 'unclaim' };
+            const typed = comment.body
               .trim()
               .toLowerCase()
-              .match(/^\/(claim|unclaim)(?![\w-])/)?.[1];
+              .match(/^\/(?:claim|assign|unclaim)(?![\w-])/)?.[0];
+            const command = COMMANDS[typed];
             if (!command) return;
 
             const reply = (body) => api.createComment({ ...target, body });
@@ -102,7 +104,8 @@ jobs:
                 );
                 return;
               }
-              if (!current.labels.includes('available')) {
+              // `claimed` with nobody assigned means an earlier claim went wrong, so let it be claimed.
+              if (!current.labels.includes('available') && !current.labels.includes('claimed')) {
                 await reply(
                   `Hi @${user}, this issue is not ready to be claimed yet. Please pick an issue labelled \`available\`.`
                 );
@@ -115,7 +118,14 @@ jobs:
                 return;
               }
 
-              await assignUser();
+              // GitHub skips the assignment without an error when the user has no comment on the issue.
+              const { data: updated } = await assignUser();
+              if (!updated.assignees.some((a) => a.login === user)) {
+                await reply(
+                  `Hi @${user}, I could not assign this issue to you. GitHub needs your comment to stay on the issue, so please comment \`/claim\` again and do not delete it.`
+                );
+                return;
+              }
 
               const { assignees } = await getIssue();
               if (assignees.length > 1) {
@@ -151,8 +161,9 @@ jobs:
                 return;
               }
 
-              await unassignUser();
+              // Change the label first, so nobody can claim the issue halfway through.
               await swapLabel('claimed', 'available');
+              await unassignUser();
               await reply(`Unassigned @${user}. This issue is now \`available\` again.`);
             };
 
@@ -212,15 +223,6 @@ jobs:
               const assignees = (issue.assignees || []).map((a) => a.login);
               if (await hasOpenPullRequest(issue.number, assignees)) continue;
 
-              if (assignees.length > 0) {
-                await github.rest.issues.removeAssignees({
-                  owner,
-                  repo,
-                  issue_number: issue.number,
-                  assignees,
-                });
-              }
-
               try {
                 await github.rest.issues.removeLabel({
                   owner,
@@ -238,6 +240,15 @@ jobs:
                 issue_number: issue.number,
                 labels: ['available'],
               });
+
+              if (assignees.length > 0) {
+                await github.rest.issues.removeAssignees({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  assignees,
+                });
+              }
 
               await github.rest.issues.createComment({
                 owner,
